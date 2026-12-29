@@ -1,8 +1,12 @@
 // UAS API 29 (Android 10) Soong/HIDL overlay
-//   - HAL generation : HIDL
-//   - Binder mode    : Minder / binderfs
-//   - Default flavor : vanilla-foss (F-Droid + F-Droid Privileged Extension)
+//   - Upstream reference : lineage-17.1 (see android_vendor_waydroid manifests-29)
+//   - HAL generation     : HIDL
+//   - Binder modes       : minder, binderfs, legacy
+//   - Default flavor     : vanilla-foss (F-Droid + F-Droid Privileged Extension)
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
+
+// Placeholder config namespace kept valid for Soong parsing.
+// Real HAL modules come from hardware/waydroid and vendor/extra overlays.

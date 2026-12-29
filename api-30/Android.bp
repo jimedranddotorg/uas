@@ -1,7 +1,8 @@
-// UAS API 30 (Android 11) Soong/HIDL overlay
-//   - HAL generation : HIDL (transition to AIDL)
-//   - Binder mode    : Minder / binderfs
-//   - Default flavor : vanilla-foss (F-Droid + F-Droid Privileged Extension)
+// UAS API 30 (Android 11) Soong/HIDL overlay (transition to AIDL)
+//   - Upstream reference : lineage-18.1 (see android_vendor_waydroid manifests-30)
+//   - HAL generation     : HIDL (with early AIDL transition)
+//   - Binder modes       : minder, binderfs, legacy
+//   - Default flavor     : vanilla-foss (F-Droid + F-Droid Privileged Extension)
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],

@@ -1,7 +1,9 @@
 // UAS API 33 (Android 13) Soong/AIDL overlay
-//   - HAL generation : AIDL
-//   - Binder mode    : Minder / binderfs
-//   - Default flavor : vanilla-foss (F-Droid + F-Droid Privileged Extension)
+//   - Upstream reference : lineage-20.0 (see android_vendor_waydroid manifests-33 and waydroid-nvidia)
+//   - HAL generation     : AIDL
+//   - Binder modes       : minder, binderfs, legacy
+//   - NVIDIA modes       : nvidia-prolapse, glibc-shim (>= 550), venus, software
+//   - Default flavor     : vanilla-foss (F-Droid + F-Droid Privileged Extension)
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],

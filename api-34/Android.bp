@@ -1,7 +1,9 @@
-// UAS API 34 (Android 14) Soong overlay
-//   - HAL generation : AIDL
-//   - Binder mode    : Minder / binderfs
-//   - Default flavor : vanilla-foss (F-Droid + F-Droid Privileged Extension)
+// UAS API 34 (Android 14) Soong/AIDL overlay
+//   - Upstream reference : lineage-21.0 (default UAS target for Jimdroid)
+//   - HAL generation     : AIDL
+//   - Binder modes       : minder, binderfs, legacy
+//   - NVIDIA modes       : nvidia-prolapse, glibc-shim (>= 550), venus, software
+//   - Default flavor     : vanilla-foss (F-Droid + F-Droid Privileged Extension)
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],

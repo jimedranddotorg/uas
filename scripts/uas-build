@@ -1,13 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Universal Android Subsystem (UAS) build & manifest helper
+# Universal Android Subsystem (UAS) build, debloat, and one-by-one staging helper.
+# Designed for both full AOSP/LineageOS trees and low-storage incremental workflows.
+#
+# Honest status note:
+#   This script manages validation, disk-space checks, minimal shallow manifests,
+#   component-by-component staging, and jimdroid-image.toml generation.
+#   Actually compiling system.img and vendor.img requires a synced AOSP/LineageOS
+#   source tree passed with --src <dir>.
+
 API="34"
 FLAVOR="vanilla-foss"
 TARGET="pc"
 ARCH="x86_64"
+PROFILE="minimal-core"
 OUT_DIR="out"
+SRC_DIR=""
+STEP="all"
+MIN_FREE_GB=""
+PRUNE_AFTER_STEP=0
+RESUME=0
 DRY_RUN=0
+EMIT_MANIFEST=0
+LIST_STEPS=0
+
+ORDERED_STEPS=(preflight sync-minimal hal vendor system flavor manifest bundle)
 
 usage() {
   cat <<'EOF'
@@ -18,21 +36,60 @@ Options:
   --flavor <vanilla-foss|microg|gapps-ready>
   --target <pc|phone|tablet|tv|automotive|wear|xr>
   --arch <arm|arm64|x86|x86_64>
-  --out <dir>                          Output directory for metadata/bundle (default: out)
-  --emit-manifest                      Write jimdroid-image.toml manifest without syncing AOSP
-  --dry-run                            Print resolved build matrix and exit
+  --profile <name>                     Debloat/core profile under profiles/ (default: minimal-core)
+  --out <dir>                          Output & staging directory (default: out)
+  --src <dir>                          Optional path to an AOSP/LineageOS source tree
+  --step <name>                        Run one step or 'all' (see --list-steps)
+  --list-steps                         Show one-by-one build steps and exit
+  --min-free-gb <N>                    Override minimum free GB check (default from compat.conf)
+  --prune-after-step                   Remove temporary scratch files after each step
+  --resume                             Keep the version recorded in <out>/build.state
+  --emit-manifest                      Write jimdroid-image.toml manifest and exit
+  --dry-run                            Print resolved build matrix and plan, then exit
   -h, --help                           Show this help
+
+One-by-one low-storage example:
+  uas-build --api 34 --target pc --out out --step preflight
+  uas-build --api 34 --target pc --out out --resume --step sync-minimal --prune-after-step
+  uas-build --api 34 --target pc --out out --resume --step hal --prune-after-step
+  uas-build --api 34 --target pc --out out --resume --step vendor --prune-after-step
+  uas-build --api 34 --target pc --out out --resume --step system --prune-after-step
+  uas-build --api 34 --target pc --out out --resume --step flavor --prune-after-step
+  uas-build --api 34 --target pc --out out --resume --step manifest
+  uas-build --api 34 --target pc --out out --resume --step bundle
+  uas-build --api 34 --target pc --out out --resume --step clean-stage
 EOF
 }
 
-EMIT_MANIFEST=0
+list_steps() {
+  cat <<'EOF'
+UAS one-by-one build steps (ordered for limited storage):
+  1. preflight     Check free disk space, host tools, and matrix configs. Writes build.state.
+  2. sync-minimal  Generate shallow (clone-depth=1) minimal local manifest with bloat removed.
+  3. hal           Stage API-tier HAL config and Android.mk / Android.bp descriptor.
+  4. vendor        Stage vendor overlay (hosthals.xml, hostaidls.conf, uas.prop, pc.xml, file_contexts).
+  5. system        Stage minimal-core package plan and debloat exclusion list.
+  6. flavor        Stage flavor metadata (vanilla-foss, microg, or gapps-ready).
+  7. manifest      Compute SHA-256 (if images exist) and emit jimdroid-image.toml.
+  8. bundle        Verify produced images or write staging-summary.txt when no --src tree is synced.
+  9. clean-stage   Remove intermediate stage/ files while keeping build.state, manifest, and .img files.
+EOF
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --api) API="$2"; shift 2 ;;
     --flavor) FLAVOR="$2"; shift 2 ;;
     --target) TARGET="$2"; shift 2 ;;
     --arch) ARCH="$2"; shift 2 ;;
+    --profile) PROFILE="$2"; shift 2 ;;
     --out) OUT_DIR="$2"; shift 2 ;;
+    --src) SRC_DIR="$2"; shift 2 ;;
+    --step) STEP="$2"; shift 2 ;;
+    --list-steps) LIST_STEPS=1; shift ;;
+    --min-free-gb) MIN_FREE_GB="$2"; shift 2 ;;
+    --prune-after-step) PRUNE_AFTER_STEP=1; shift ;;
+    --resume) RESUME=1; shift ;;
     --emit-manifest) EMIT_MANIFEST=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -40,8 +97,33 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if (( LIST_STEPS )); then
+  list_steps
+  exit 0
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UAS_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+read_kv() {
+  local file="$1" key="$2" default_val="${3:-}"
+  if [[ ! -f "${file}" ]]; then
+    echo "${default_val}"
+    return 0
+  fi
+  local line
+  line="$(grep -E "^${key}=" "${file}" | tail -n 1 || true)"
+  if [[ -n "${line}" ]]; then
+    echo "${line#*=}"
+  else
+    echo "${default_val}"
+  fi
+}
+
+case "${ARCH}" in
+  arm|arm64|x86|x86_64) ;;
+  *) echo "Error: unsupported arch '${ARCH}' (use arm, arm64, x86, or x86_64)" >&2; exit 1 ;;
+esac
 
 if [[ ! -d "${UAS_ROOT}/api-${API}" ]]; then
   echo "Error: unsupported API dir '${UAS_ROOT}/api-${API}'" >&2
@@ -55,37 +137,122 @@ if [[ ! -d "${UAS_ROOT}/targets/${TARGET}" ]]; then
   echo "Error: unknown target '${TARGET}'" >&2
   exit 1
 fi
+if [[ ! -f "${UAS_ROOT}/profiles/${PROFILE}.conf" ]]; then
+  echo "Error: unknown profile '${PROFILE}' (missing profiles/${PROFILE}.conf)" >&2
+  exit 1
+fi
 
-if (( API <= 25 )); then
-  HAL_GEN="hal1"
-  BUILD_SYS="Android.mk"
-elif (( API <= 30 )); then
-  HAL_GEN="hidl"
-  BUILD_SYS="Android.mk + Android.bp"
-else
-  HAL_GEN="aidl"
-  BUILD_SYS="Android.bp"
+case "${STEP}" in
+  all|preflight|sync-minimal|hal|vendor|system|flavor|manifest|bundle|clean-stage) ;;
+  *) echo "Error: unknown step '${STEP}'. Run with --list-steps to see valid steps." >&2; exit 1 ;;
+esac
+
+COMPAT_CONF="${UAS_ROOT}/api-${API}/compat.conf"
+FLAVOR_CONF="${UAS_ROOT}/flavors/${FLAVOR}/flavor.conf"
+TARGET_CONF="${UAS_ROOT}/targets/${TARGET}/target.conf"
+PROFILE_CONF="${UAS_ROOT}/profiles/${PROFILE}.conf"
+EXCLUDE_LIST="${UAS_ROOT}/profiles/exclude-bloat.list"
+
+HAL_GEN="$(read_kv "${COMPAT_CONF}" HAL_GEN "aidl")"
+BUILD_SYS="$(read_kv "${COMPAT_CONF}" BUILD_SYSTEM "Android.bp")"
+UPSTREAM_BASE="$(read_kv "${COMPAT_CONF}" UPSTREAM_BASE "unknown")"
+BINDER_MODES="$(read_kv "${COMPAT_CONF}" BINDER_MODES "minder,binderfs")"
+REQ_FULL_GB="$(read_kv "${COMPAT_CONF}" MIN_FREE_GB_FULL "150")"
+REQ_STEP_GB="$(read_kv "${COMPAT_CONF}" MIN_FREE_GB_STEP "40")"
+NVIDIA_MODES="$(read_kv "${COMPAT_CONF}" NVIDIA_MODES "software")"
+VENDOR_MODULES="$(read_kv "${COMPAT_CONF}" VENDOR_MODULES "")"
+TARGET_PC_XML="$(read_kv "${TARGET_CONF}" PC_FEATURE_XML "false")"
+KEEP_OPTIONAL_GROUPS="$(read_kv "${TARGET_CONF}" KEEP_OPTIONAL_GROUPS "")"
+
+if [[ -z "${MIN_FREE_GB}" ]]; then
+  if [[ "${STEP}" == "all" ]]; then
+    MIN_FREE_GB="${REQ_FULL_GB}"
+  else
+    MIN_FREE_GB="${REQ_STEP_GB}"
+  fi
+fi
+
+if ! [[ "${MIN_FREE_GB}" =~ ^[0-9]+$ ]]; then
+  echo "Error: --min-free-gb must be a non-negative integer, got '${MIN_FREE_GB}'" >&2
+  exit 1
 fi
 
 BUILD_DATE="$(date -u +%y%m%d)"
 GIT_HASH="$(git -C "${UAS_ROOT}" rev-parse --short=6 HEAD 2>/dev/null || echo "nogit0")"
 VERSION="api${API}-${BUILD_DATE}-${GIT_HASH}"
 
-echo "UAS Build Matrix"
-echo "  version    : ${VERSION}"
-echo "  api        : ${API} (${HAL_GEN}, ${BUILD_SYS})"
-echo "  flavor     : ${FLAVOR}"
-echo "  target     : ${TARGET}"
-echo "  arch       : ${ARCH}"
+STATE_FILE="${OUT_DIR}/build.state"
+STAGE_DIR="${OUT_DIR}/stage"
+TMP_DIR="${STAGE_DIR}/.tmp"
 
-if (( DRY_RUN )); then
-  exit 0
+if (( RESUME )) && [[ -f "${STATE_FILE}" ]]; then
+  SAVED_VERSION="$(read_kv "${STATE_FILE}" VERSION "")"
+  if [[ -n "${SAVED_VERSION}" ]]; then
+    VERSION="${SAVED_VERSION}"
+  fi
 fi
 
-if (( EMIT_MANIFEST )); then
+free_gb_for_path() {
+  local p="$1"
+  while [[ ! -e "${p}" && "${p}" != "/" ]]; do
+    p="$(dirname "${p}")"
+  done
+  df -Pk "${p}" | awk 'NR==2 { printf "%d", int($4 / 1048576) }'
+}
+
+sha256_of_file() {
+  local f="$1"
+  if [[ ! -f "${f}" ]]; then
+    echo ""
+    return 0
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "${f}" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "${f}" | awk '{print $1}'
+  else
+    echo ""
+  fi
+}
+
+record_state() {
+  local step_name="$1"
+  local status="$2"
+  mkdir -p "${OUT_DIR}"
+  if [[ ! -f "${STATE_FILE}" ]]; then
+    cat > "${STATE_FILE}" <<EOF
+VERSION=${VERSION}
+API=${API}
+FLAVOR=${FLAVOR}
+TARGET=${TARGET}
+ARCH=${ARCH}
+PROFILE=${PROFILE}
+SRC_DIR=${SRC_DIR}
+EOF
+  fi
+  local key="STEP_$(echo "${step_name}" | tr '[:lower:]-' '[:upper:]_')"
+  if grep -qE "^${key}=" "${STATE_FILE}"; then
+    grep -vE "^${key}=" "${STATE_FILE}" > "${STATE_FILE}.tmp"
+    mv "${STATE_FILE}.tmp" "${STATE_FILE}"
+  fi
+  echo "${key}=${status}" >> "${STATE_FILE}"
+}
+
+prune_tmp() {
+  if (( PRUNE_AFTER_STEP )) && [[ -d "${TMP_DIR}" ]]; then
+    rm -rf "${TMP_DIR}"
+    echo "  [prune] cleaned ${TMP_DIR}"
+  fi
+}
+
+emit_manifest_file() {
+  local sys_sha ven_sha
+  sys_sha="$(sha256_of_file "${OUT_DIR}/system.img")"
+  ven_sha="$(sha256_of_file "${OUT_DIR}/vendor.img")"
   mkdir -p "${OUT_DIR}"
   cat > "${OUT_DIR}/jimdroid-image.toml" <<EOF
 # Unified Jimdroid / UAS image manifest
+# Profile: ${PROFILE} | Upstream base: ${UPSTREAM_BASE} | HAL: ${HAL_GEN}
 [image]
 provider = "jimdroid"
 api_level = ${API}
@@ -95,12 +262,238 @@ form_factor = "${TARGET}"
 version = "${VERSION}"
 system_img = "system.img"
 vendor_img = "vendor.img"
-system_sha256 = ""
-vendor_sha256 = ""
+system_sha256 = "${sys_sha}"
+vendor_sha256 = "${ven_sha}"
 binder_mode = "auto"
 EOF
-  echo "Wrote ${OUT_DIR}/jimdroid-image.toml"
+  echo "  wrote ${OUT_DIR}/jimdroid-image.toml"
+}
+
+run_preflight() {
+  local avail_gb
+  avail_gb="$(free_gb_for_path "${OUT_DIR}")"
+  echo "[step: preflight]"
+  echo "  disk free at ${OUT_DIR} : ${avail_gb} GiB (recommended >= ${MIN_FREE_GB} GiB; full tree ~${REQ_FULL_GB} GiB)"
+  if (( avail_gb < MIN_FREE_GB )); then
+    echo "  warning: free space is below ${MIN_FREE_GB} GiB. Use --step one-by-one mode with --prune-after-step and clean-stage."
+  fi
+  for tool in git awk df; do
+    if command -v "${tool}" >/dev/null 2>&1; then
+      echo "  tool ${tool} : ok"
+    else
+      echo "  error: required host tool '${tool}' not found" >&2
+      exit 1
+    fi
+  done
+  if command -v repo >/dev/null 2>&1; then
+    echo "  tool repo : ok (ready for AOSP/LineageOS sync)"
+  else
+    echo "  tool repo : not installed (fine for staging/manifest mode)"
+  fi
+  mkdir -p "${STAGE_DIR}"
+  record_state "preflight" "ok"
+  prune_tmp
+}
+
+run_sync_minimal() {
+  echo "[step: sync-minimal]"
+  local manifest_dir="${STAGE_DIR}/local_manifests"
+  local manifest_file="${manifest_dir}/uas-minimal.xml"
+  mkdir -p "${manifest_dir}" "${TMP_DIR}"
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<!-- Generated by uas-build: shallow, debloated local manifest for limited storage -->'
+    echo "<manifest>"
+    echo "  <!-- Base branch reference: ${UPSTREAM_BASE} (use repo init --depth=1 --no-tags) -->"
+    while IFS= read -r line; do
+      line="${line%%#*}"
+      line="$(echo "${line}" | awk '{$1=$1; print}')"
+      [[ -z "${line}" ]] && continue
+      if [[ "${line}" == */* ]]; then
+        echo "  <remove-project name=\"${line}\" />"
+      fi
+    done < "${EXCLUDE_LIST}"
+    echo "</manifest>"
+  } > "${manifest_file}"
+  echo "  wrote ${manifest_file}"
+
+  if [[ -n "${SRC_DIR}" && -d "${SRC_DIR}/.repo" ]]; then
+    echo "  detected .repo in ${SRC_DIR}; copy ${manifest_file} into ${SRC_DIR}/.repo/local_manifests/ and run:"
+    echo "    repo sync --current-branch --no-clone-bundle --no-tags -j4"
+    record_state "sync-minimal" "manifest-ready-with-src"
+  else
+    echo "  no synced AOSP/LineageOS tree provided (--src). Manifest is ready for low-storage shallow sync."
+    record_state "sync-minimal" "prepared-no-src"
+  fi
+  prune_tmp
+}
+
+run_hal() {
+  echo "[step: hal]"
+  local hal_stage="${STAGE_DIR}/hal"
+  mkdir -p "${hal_stage}" "${TMP_DIR}"
+  cp "${COMPAT_CONF}" "${hal_stage}/compat.conf"
+  if [[ -f "${UAS_ROOT}/api-${API}/Android.mk" ]]; then
+    cp "${UAS_ROOT}/api-${API}/Android.mk" "${hal_stage}/Android.mk"
+  fi
+  if [[ -f "${UAS_ROOT}/api-${API}/Android.bp" ]]; then
+    cp "${UAS_ROOT}/api-${API}/Android.bp" "${hal_stage}/Android.bp"
+  fi
+  for h in audio binder camera graphics wifi; do
+    if [[ -f "${UAS_ROOT}/hal/${h}/hal.conf" ]]; then
+      mkdir -p "${hal_stage}/${h}"
+      cp "${UAS_ROOT}/hal/${h}/hal.conf" "${hal_stage}/${h}/hal.conf"
+    fi
+  done
+  echo "  staged HAL tier api-${API} (${HAL_GEN}) into ${hal_stage}"
+  echo "  modules: ${VENDOR_MODULES}"
+  record_state "hal" "staged"
+  prune_tmp
+}
+
+run_vendor() {
+  echo "[step: vendor]"
+  local vendor_stage="${STAGE_DIR}/vendor"
+  mkdir -p "${vendor_stage}" "${TMP_DIR}"
+  cp "${UAS_ROOT}/hal/vendor-overlay/hosthals.xml" "${vendor_stage}/hosthals.xml"
+  cp "${UAS_ROOT}/hal/vendor-overlay/hostaidls.conf" "${vendor_stage}/hostaidls.conf"
+  cp "${UAS_ROOT}/hal/vendor-overlay/file_contexts" "${vendor_stage}/file_contexts"
+  cp "${UAS_ROOT}/hal/vendor-overlay/uas.prop" "${vendor_stage}/uas.prop"
+  cp "${TARGET_CONF}" "${vendor_stage}/target.conf"
+  if [[ "${TARGET_PC_XML}" == "true" ]]; then
+    cp "${UAS_ROOT}/hal/vendor-overlay/pc.xml" "${vendor_stage}/pc.xml"
+    echo "  enabled pc.xml desktop feature flag"
+  fi
+  {
+    echo ""
+    echo "# Generated target defaults (${TARGET})"
+    echo "ro.sf.lcd_density=$(read_kv "${TARGET_CONF}" DEFAULT_DPI 160)"
+    echo "persist.uas.display_width=$(read_kv "${TARGET_CONF}" DEFAULT_WIDTH 1280)"
+    echo "persist.uas.display_height=$(read_kv "${TARGET_CONF}" DEFAULT_HEIGHT 720)"
+    echo "persist.uas.nvidia_modes=${NVIDIA_MODES}"
+  } >> "${vendor_stage}/uas.prop"
+  echo "  staged vendor overlay into ${vendor_stage}"
+  record_state "vendor" "staged"
+  prune_tmp
+}
+
+run_system() {
+  echo "[step: system]"
+  local sys_stage="${STAGE_DIR}/system"
+  mkdir -p "${sys_stage}" "${TMP_DIR}"
+  cp "${PROFILE_CONF}" "${sys_stage}/profile.conf"
+  cp "${EXCLUDE_LIST}" "${sys_stage}/exclude-bloat.list"
+  local keep_pkgs
+  keep_pkgs="$(read_kv "${PROFILE_CONF}" KEEP_PACKAGES "")"
+  {
+    echo "# Generated by uas-build (profile: ${PROFILE}, target: ${TARGET})"
+    echo "# Include this fragment in your AOSP/LineageOS device product.mk"
+    echo ""
+    echo "PRODUCT_PACKAGES += \\"
+    echo "${keep_pkgs}" | tr ',' '\n' | awk 'NF { pkgs[++n]=$0 } END { for (i=1; i<=n; i++) printf "    %s%s\n", pkgs[i], (i<n ? " \\" : "") }'
+    echo ""
+    echo "# Optional telephony override: KEEP_OPTIONAL_GROUPS=${KEEP_OPTIONAL_GROUPS}"
+    echo "# Excluded bloat packages are listed in exclude-bloat.list"
+  } > "${sys_stage}/uas-packages.mk"
+  echo "  staged system package plan into ${sys_stage}/uas-packages.mk"
+  record_state "system" "staged"
+  prune_tmp
+}
+
+run_flavor() {
+  echo "[step: flavor]"
+  local flavor_stage="${STAGE_DIR}/flavor"
+  mkdir -p "${flavor_stage}" "${TMP_DIR}"
+  cp "${FLAVOR_CONF}" "${flavor_stage}/flavor.conf"
+  local extra_pkgs
+  extra_pkgs="$(read_kv "${FLAVOR_CONF}" EXTRA_PACKAGES "")"
+  echo "  staged flavor '${FLAVOR}' (extra packages: ${extra_pkgs:-none})"
+  record_state "flavor" "staged"
+  prune_tmp
+}
+
+run_manifest() {
+  echo "[step: manifest]"
+  emit_manifest_file
+  record_state "manifest" "ok"
+  prune_tmp
+}
+
+run_bundle() {
+  echo "[step: bundle]"
+  local summary="${OUT_DIR}/staging-summary.txt"
+  local has_sys=0 has_ven=0
+  [[ -f "${OUT_DIR}/system.img" ]] && has_sys=1
+  [[ -f "${OUT_DIR}/vendor.img" ]] && has_ven=1
+
+  {
+    echo "UAS Bundle Summary"
+    echo "  version     : ${VERSION}"
+    echo "  api         : ${API} (${HAL_GEN}, ${BUILD_SYS})"
+    echo "  flavor      : ${FLAVOR}"
+    echo "  target      : ${TARGET}"
+    echo "  arch        : ${ARCH}"
+    echo "  profile     : ${PROFILE}"
+    echo "  upstream    : ${UPSTREAM_BASE}"
+    echo "  binder      : ${BINDER_MODES}"
+    echo "  system.img  : $( ((has_sys)) && echo "present" || echo "not built yet (needs synced AOSP/LineageOS tree)" )"
+    echo "  vendor.img  : $( ((has_ven)) && echo "present" || echo "not built yet (needs synced AOSP/LineageOS tree)" )"
+    echo "  manifest    : $( [[ -f "${OUT_DIR}/jimdroid-image.toml" ]] && echo "present" || echo "missing" )"
+  } > "${summary}"
+  cat "${summary}"
+
+  if (( has_sys && has_ven )); then
+    record_state "bundle" "complete"
+  else
+    record_state "bundle" "staged-awaiting-aosp-build"
+  fi
+  prune_tmp
+}
+
+run_clean_stage() {
+  echo "[step: clean-stage]"
+  if [[ -d "${STAGE_DIR}" ]]; then
+    rm -rf "${STAGE_DIR}"
+    echo "  removed ${STAGE_DIR} (kept ${OUT_DIR}/build.state, manifest, and any .img files)"
+  else
+    echo "  nothing to clean at ${STAGE_DIR}"
+  fi
+  record_state "clean-stage" "cleaned"
+}
+
+echo "UAS Build Matrix"
+echo "  version    : ${VERSION}"
+echo "  api        : ${API} (${HAL_GEN}, ${BUILD_SYS}, base: ${UPSTREAM_BASE})"
+echo "  flavor     : ${FLAVOR}"
+echo "  target     : ${TARGET}"
+echo "  arch       : ${ARCH}"
+echo "  profile    : ${PROFILE}"
+echo "  step       : ${STEP}"
+echo "  binder     : ${BINDER_MODES}"
+echo "  disk guide : ~${REQ_STEP_GB} GiB (one-by-one) vs ~${REQ_FULL_GB} GiB (full tree)"
+
+if (( DRY_RUN )); then
   exit 0
 fi
 
-echo "No AOSP/LineageOS tree synced in ${UAS_ROOT}. Use --emit-manifest or --dry-run until source sync is configured."
+if (( EMIT_MANIFEST )); then
+  emit_manifest_file
+  exit 0
+fi
+
+case "${STEP}" in
+  all)
+    for s in "${ORDERED_STEPS[@]}"; do
+      "run_$(echo "${s}" | tr '-' '_')"
+    done
+    ;;
+  preflight) run_preflight ;;
+  sync-minimal) run_sync_minimal ;;
+  hal) run_hal ;;
+  vendor) run_vendor ;;
+  system) run_system ;;
+  flavor) run_flavor ;;
+  manifest) run_manifest ;;
+  bundle) run_bundle ;;
+  clean-stage) run_clean_stage ;;
+esac

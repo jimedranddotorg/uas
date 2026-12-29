@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UAS host HIDL passthrough allowlist (clean-room template modeled after android_vendor_waydroid) -->
+<hosthals version="1.0">
+    <hal>
+        <name>android.hardware.camera.provider</name>
+        <priority>true</priority>
+    </hal>
+    <hal>
+        <name>android.hardware.graphics.allocator</name>
+        <priority>true</priority>
+    </hal>
+    <hal>
+        <name>android.hardware.graphics.mapper</name>
+        <priority>true</priority>
+    </hal>
+    <hal>
+        <name>android.hardware.configstore</name>
+        <priority>true</priority>
+    </hal>
+    <hal>
+        <name>android.hardware.memtrack</name>
+        <priority>true</priority>
+    </hal>
+    <hal>
+        <name>android.hardware.power</name>
+        <priority>true</priority>
+    </hal>
+    <hal>
+        <name>android.hardware.vibrator</name>
+        <priority>true</priority>
+    </hal>
+</hosthals>

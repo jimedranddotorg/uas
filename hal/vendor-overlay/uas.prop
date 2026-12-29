@@ -1,0 +1,9 @@
+# Core UAS default vendor properties for Jimdroid
+# Setup wizard stays disabled so desktop and headless containers boot cleanly.
+ro.setupwizard.mode=DISABLED
+
+# SurfaceFlinger parses this with atoi(); must be 1 rather than true.
+debug.sf.treat_170m_as_sRGB=1
+
+# Default container ADB TCP port (bound to localhost on the host side by Jimdroid).
+service.adb.tcp.port=5505

@@ -1,0 +1,75 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "PLAN.md"
+      - "COMPATIBILITY.md"
+      - "AGENTS.md"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare Pages source from docs/
+        run: |
+          mkdir -p _pages_src
+          cp -r docs/. _pages_src/
+          cp docs/Home.md _pages_src/index.md
+          cp CONTRIBUTING.md _pages_src/CONTRIBUTING.md
+          cp PLAN.md _pages_src/PLAN.md
+          cp COMPATIBILITY.md _pages_src/COMPATIBILITY.md
+          cp AGENTS.md _pages_src/AGENTS.md
+          cat > _pages_src/_config.yml <<'EOF'
+          title: Universal Android Subsystem (UAS)
+          description: Minimal, low-storage Android image builder (API 20..36+) for Jimdroid
+          markdown: kramdown
+          theme: jekyll-theme-primer
+          plugins:
+            - jekyll-relative-links
+          relative_links:
+            enabled: true
+            collections: true
+          EOF
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Build with Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./_pages_src
+          destination: ./_site
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

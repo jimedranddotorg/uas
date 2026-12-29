@@ -1,0 +1,51 @@
+# Packages and repo groups skipped or removed in the default minimal-core profile.
+# Goal: smaller downloads, lower build disk usage, faster boot, and better stability.
+# Note: target.conf can keep specific groups (for example, phone can opt back into telephony).
+
+# First-run wizard (blocked in containers anyway)
+LineageOS/android_packages_apps_SetupWizard
+SetupWizard
+Provision
+
+# Telephony, cellular radio, carrier, and SMS bloat (not needed on PC/tablet/TV/XR)
+Dialer
+TeleService
+Telecom
+Messaging
+CellBroadcastReceiver
+CarrierConfig
+CarrierDefaultApp
+Stk
+ImsServiceEntitlement
+
+# NFC, Secure Element, and radio hardware not present on standard Linux desktops
+NfcNci
+Tag
+SecureElement
+FMRadio
+
+# Printing, dream screensavers, easter eggs, and sample apps
+PrintSpooler
+BuiltInPrintService
+BasicDreams
+PhotoTable
+EasterEgg
+LiveWallpapersPicker
+WallpaperBackup
+Galaxy4
+NoiseField
+PhaseBeam
+MusicFX
+QuickSearchBox
+Email
+Exchange2
+Calendar
+Snap
+Jelly
+Twelve
+
+# Heavy optional upstream trees replaced or unused in Jimdroid builds
+platform/external/libdrm
+platform/external/mesa3d
+platform/external/minigbm
+platform/hardware/intel/common/libva

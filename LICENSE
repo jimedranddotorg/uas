@@ -1,0 +1,11 @@
+Universal Android Subsystem (UAS) Licensing
+===========================================
+
+UAS is dual-licensed for compatibility with both AOSP/LineageOS trees
+and Jimdroid:
+
+- Apache License 2.0 (SPDX: Apache-2.0)
+- GNU General Public License v2.0 or later (SPDX: GPL-2.0-or-later)
+
+Individual files imported from upstream Android trees retain their
+original license headers.

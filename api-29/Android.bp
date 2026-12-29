@@ -1,0 +1,8 @@
+// UAS API 29 (Android 10) Soong/HIDL overlay
+//   - HAL generation : HIDL
+//   - Binder mode    : Minder / binderfs
+//   - Default flavor : vanilla-foss (F-Droid + F-Droid Privileged Extension)
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}

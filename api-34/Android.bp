@@ -1,0 +1,8 @@
+// UAS API 34 (Android 14) Soong overlay
+//   - HAL generation : AIDL
+//   - Binder mode    : Minder / binderfs
+//   - Default flavor : vanilla-foss (F-Droid + F-Droid Privileged Extension)
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}

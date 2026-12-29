@@ -1,0 +1,8 @@
+// UAS API 35 (Android 15) Soong/AIDL overlay
+//   - HAL generation : AIDL
+//   - Binder mode    : Minder / binderfs
+//   - Default flavor : vanilla-foss (F-Droid + F-Droid Privileged Extension)
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}

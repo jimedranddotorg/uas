@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Universal Android Subsystem (UAS) build & manifest helper
+API="34"
+FLAVOR="vanilla-foss"
+TARGET="pc"
+ARCH="x86_64"
+OUT_DIR="out"
+DRY_RUN=0
+
+usage() {
+  cat <<'EOF'
+Usage: uas-build [options]
+
+Options:
+  --api <20|25|27|29|30|33|34|35|36>   Android API level (default: 34)
+  --flavor <vanilla-foss|microg|gapps-ready>
+  --target <pc|phone|tablet|tv|automotive|wear|xr>
+  --arch <arm|arm64|x86|x86_64>
+  --out <dir>                          Output directory for metadata/bundle (default: out)
+  --emit-manifest                      Write jimdroid-image.toml manifest without syncing AOSP
+  --dry-run                            Print resolved build matrix and exit
+  -h, --help                           Show this help
+EOF
+}
+
+EMIT_MANIFEST=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --api) API="$2"; shift 2 ;;
+    --flavor) FLAVOR="$2"; shift 2 ;;
+    --target) TARGET="$2"; shift 2 ;;
+    --arch) ARCH="$2"; shift 2 ;;
+    --out) OUT_DIR="$2"; shift 2 ;;
+    --emit-manifest) EMIT_MANIFEST=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+UAS_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+if [[ ! -d "${UAS_ROOT}/api-${API}" ]]; then
+  echo "Error: unsupported API dir '${UAS_ROOT}/api-${API}'" >&2
+  exit 1
+fi
+if [[ ! -d "${UAS_ROOT}/flavors/${FLAVOR}" ]]; then
+  echo "Error: unknown flavor '${FLAVOR}'" >&2
+  exit 1
+fi
+if [[ ! -d "${UAS_ROOT}/targets/${TARGET}" ]]; then
+  echo "Error: unknown target '${TARGET}'" >&2
+  exit 1
+fi
+
+if (( API <= 25 )); then
+  HAL_GEN="hal1"
+  BUILD_SYS="Android.mk"
+elif (( API <= 30 )); then
+  HAL_GEN="hidl"
+  BUILD_SYS="Android.mk + Android.bp"
+else
+  HAL_GEN="aidl"
+  BUILD_SYS="Android.bp"
+fi
+
+BUILD_DATE="$(date -u +%y%m%d)"
+GIT_HASH="$(git -C "${UAS_ROOT}" rev-parse --short=6 HEAD 2>/dev/null || echo "nogit0")"
+VERSION="api${API}-${BUILD_DATE}-${GIT_HASH}"
+
+echo "UAS Build Matrix"
+echo "  version    : ${VERSION}"
+echo "  api        : ${API} (${HAL_GEN}, ${BUILD_SYS})"
+echo "  flavor     : ${FLAVOR}"
+echo "  target     : ${TARGET}"
+echo "  arch       : ${ARCH}"
+
+if (( DRY_RUN )); then
+  exit 0
+fi
+
+if (( EMIT_MANIFEST )); then
+  mkdir -p "${OUT_DIR}"
+  cat > "${OUT_DIR}/jimdroid-image.toml" <<EOF
+# Unified Jimdroid / UAS image manifest
+[image]
+provider = "jimdroid"
+api_level = ${API}
+arch = "${ARCH}"
+flavor = "${FLAVOR}"
+form_factor = "${TARGET}"
+version = "${VERSION}"
+system_img = "system.img"
+vendor_img = "vendor.img"
+system_sha256 = ""
+vendor_sha256 = ""
+binder_mode = "auto"
+EOF
+  echo "Wrote ${OUT_DIR}/jimdroid-image.toml"
+  exit 0
+fi
+
+echo "No AOSP/LineageOS tree synced in ${UAS_ROOT}. Use --emit-manifest or --dry-run until source sync is configured."

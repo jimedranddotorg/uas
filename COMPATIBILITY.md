@@ -12,8 +12,8 @@ This table summarizes every Android API tier supported by **UAS** for **Jimdroid
 | 33 | 13 | Tiramisu | `lineage-20.0` | AIDL (FCM `7`) | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `nvidia-prolapse`, `glibc-shim`, `venus`, `software` | ~150 GiB | ~40 GiB |
 | 34 | 14 | UpsideDownCake | `lineage-21.0` | AIDL (FCM `8`) | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `nvidia-prolapse`, `glibc-shim`, `venus`, `software` | ~160 GiB | ~42 GiB |
 | 35 | 15 | VanillaIceCream | `lineage-22.0` | AIDL (FCM `202404`) | `Android.bp` | 64 | `minder`, `binderfs`, `legacy` | `venus`, `software` | ~175 GiB | ~45 GiB |
-| 36 | 16 | Baklava | `lineage-23.0-dev` | AIDL (FCM `202504`) | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~185 GiB | ~48 GiB |
-| 37 | 17 | CinnamonBun | `aosp-android17-dev` | AIDL (FCM `202604`) | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~195 GiB | ~50 GiB |
+| 36 | 16 | Baklava | `lineage-23.0` | AIDL (FCM `202504`) | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~185 GiB | ~48 GiB |
+| 37 | 17 | CinnamonBun | `lineage-24.0` | AIDL (FCM `202604`) | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~195 GiB | ~50 GiB |
 
 > Note: `waydroid-atv/android_hardware_interfaces/compatibility_matrices/` also includes `compatibility_matrix.202704.xml` as a forward-looking matrix for future Android releases.
 

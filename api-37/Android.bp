@@ -1,5 +1,5 @@
 // UAS API 37 (Android 17, Cinnamon Bun) Soong/AIDL overlay
-//   - Upstream reference : aosp-android17-dev (forward-looking target)
+//   - Upstream reference : lineage-24.0 (Android 17)
 //   - HAL generation     : AIDL
 //   - Binder modes       : minder, binderfs
 //   - NVIDIA modes       : venus, software (pending upstream validation)

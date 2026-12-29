@@ -1,5 +1,5 @@
 // UAS API 36 (Android 16) Soong/AIDL overlay
-//   - Upstream reference : lineage-23.0 / future AOSP
+//   - Upstream reference : lineage-23.0 (Android 16)
 //   - HAL generation     : AIDL
 //   - Binder modes       : minder, binderfs
 //   - NVIDIA modes       : venus, software (pending upstream validation)

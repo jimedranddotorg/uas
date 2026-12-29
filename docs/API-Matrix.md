@@ -23,8 +23,8 @@ Keeping both formats means we don't try to force modern Soong syntax onto KitKat
 | 33 | 13 | Tiramisu | AIDL | 32+64 | `lineage-20.0` | ~40 GiB | ~150 GiB |
 | 34 | 14 | UpsideDownCake | AIDL | 32+64 | `lineage-21.0` | ~42 GiB | ~160 GiB |
 | 35 | 15 | VanillaIceCream | AIDL | 64 | `lineage-22.0` | ~45 GiB | ~175 GiB |
-| 36 | 16 | Baklava | AIDL | 64 | `lineage-23.0-dev` | ~48 GiB | ~185 GiB |
-| 37 | 17 | CinnamonBun | AIDL | 64 | `aosp-android17-dev` | ~50 GiB | ~195 GiB |
+| 36 | 16 | Baklava | AIDL | 64 | `lineage-23.0` | ~48 GiB | ~185 GiB |
+| 37 | 17 | CinnamonBun | AIDL | 64 | `lineage-24.0` | ~50 GiB | ~195 GiB |
 
 ## Which Tier Should I Pick?
 

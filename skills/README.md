@@ -1,6 +1,6 @@
 # UAS (Universal Android Subsystem) Skills (`skills.sh`)
 
-This directory contains **110** dedicated AgentSkills formatted for [skills.sh](https://skills.sh) (`skills/<name>/SKILL.md`).
+This directory contains **111** dedicated AgentSkills formatted for [skills.sh](https://skills.sh) (`skills/<name>/SKILL.md`).
 
 ## Install
 
@@ -160,10 +160,11 @@ npx skills add jimedranddotorg/uas
 | [uas-step-system](uas-step-system/SKILL.md) | Run and troubleshoot the `system` step in uas-build: Stage minimal-core package plan and uas-packages.mk. |
 | [uas-step-vendor](uas-step-vendor/SKILL.md) | Run and troubleshoot the `vendor` step in uas-build: Stage vendor overlay (hosthals.xml, hostaidls.conf, uas.prop, pc.xml, file_contexts). |
 
-## Quality & Policy (3)
+## Quality & Policy (4)
 
 | Skill | Description |
 |-------|-------------|
+| [jims-rolling-release](jims-rolling-release/SKILL.md) | Adopt Jim's Rolling Release Policy (yymmdd-<6commitcode> or <tier>-yymmdd-<6commitcode> UTC date + short Git hash) for any software project, build system, CI pipeline, or package recipe. |
 | [uas-check-suite](uas-check-suite/SKILL.md) | Run the full UAS config, image, manifest, and Markdown link validator. |
 | [uas-lmp-audit](uas-lmp-audit/SKILL.md) | Enforce Little Meat Proxy (LMP) honesty rules in UAS. |
 | [uas-rolling-version](uas-rolling-version/SKILL.md) | Maintain rolling release format api<N>-yymmdd-<6commitcode>. |

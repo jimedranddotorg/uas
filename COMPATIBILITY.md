@@ -9,11 +9,13 @@ This table summarizes every Android API tier supported by **UAS** for **Jimdroid
 | 27 | 8.1 | Oreo | `lineage-15.1` | HIDL (early) | `Android.mk` + `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `software` | ~120 GiB | ~28 GiB |
 | 29 | 10 | Q | `lineage-17.1` | HIDL | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `software` | ~130 GiB | ~32 GiB |
 | 30 | 11 | R | `lineage-18.1` | HIDL (early AIDL) | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `software` | ~140 GiB | ~35 GiB |
-| 33 | 13 | Tiramisu | `lineage-20.0` | AIDL | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `nvidia-prolapse`, `glibc-shim`, `venus`, `software` | ~150 GiB | ~40 GiB |
-| 34 | 14 | UpsideDownCake | `lineage-21.0` | AIDL | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `nvidia-prolapse`, `glibc-shim`, `venus`, `software` | ~160 GiB | ~42 GiB |
-| 35 | 15 | VanillaIceCream | `lineage-22.0` | AIDL | `Android.bp` | 64 | `minder`, `binderfs`, `legacy` | `venus`, `software` | ~175 GiB | ~45 GiB |
-| 36 | 16 | Baklava | `lineage-23.0-dev` | AIDL | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~185 GiB | ~48 GiB |
-| 37 | 17 | CinnamonBun | `aosp-android17-dev` | AIDL | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~195 GiB | ~50 GiB |
+| 33 | 13 | Tiramisu | `lineage-20.0` | AIDL (FCM `7`) | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `nvidia-prolapse`, `glibc-shim`, `venus`, `software` | ~150 GiB | ~40 GiB |
+| 34 | 14 | UpsideDownCake | `lineage-21.0` | AIDL (FCM `8`) | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `nvidia-prolapse`, `glibc-shim`, `venus`, `software` | ~160 GiB | ~42 GiB |
+| 35 | 15 | VanillaIceCream | `lineage-22.0` | AIDL (FCM `202404`) | `Android.bp` | 64 | `minder`, `binderfs`, `legacy` | `venus`, `software` | ~175 GiB | ~45 GiB |
+| 36 | 16 | Baklava | `lineage-23.0-dev` | AIDL (FCM `202504`) | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~185 GiB | ~48 GiB |
+| 37 | 17 | CinnamonBun | `aosp-android17-dev` | AIDL (FCM `202604`) | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~195 GiB | ~50 GiB |
+
+> Note: `waydroid-atv/android_hardware_interfaces/compatibility_matrices/` also includes `compatibility_matrix.202704.xml` as a forward-looking matrix for future Android releases.
 
 ## Reference Hardware Modules
 

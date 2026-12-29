@@ -25,8 +25,9 @@ UAS solves this with a **one-by-one build workflow**. Instead of fetching and ho
 | `vendor` | Stages `hosthals.xml`, `hostaidls.conf`, `uas.prop`, `file_contexts`, and `pc.xml` (for `pc`). |
 | `system` | Stages `minimal-core.conf`, `exclude-bloat.list`, and generates `uas-packages.mk`. |
 | `flavor` | Stages your chosen flavor (`vanilla-foss`, `microg`, or `gapps-ready`). |
-| `manifest` | Computes SHA-256 checksums (when `.img` files exist) and writes `out/jimdroid-image.toml`. |
-| `bundle` | Verifies produced images or writes `out/staging-summary.txt` if no `--src` tree is synced yet. |
+| `images` | Builds `e2fsck`-verified ext4 `system.img` and `vendor.img` (plus optional `--sparse` via `img2simg`). Uses `--system-dir`/`--vendor-dir` for full rootfs images, or packs the staged UAS overlay tree when omitted. |
+| `manifest` | Computes SHA-256 checksums for `system.img`/`vendor.img` and writes `out/jimdroid-image.toml`. |
+| `bundle` | Verifies produced images and writes `out/staging-summary.txt`. |
 | `clean-stage` | Deletes intermediate `out/stage/` files while keeping `build.state`, `jimdroid-image.toml`, and `.img` files. |
 
 ## Step-by-Step Example
@@ -40,6 +41,7 @@ OUT="out-api34"
 ./scripts/uas-build --api 34 --flavor vanilla-foss --target pc --arch x86_64 --out "$OUT" --resume --prune-after-step --step vendor
 ./scripts/uas-build --api 34 --flavor vanilla-foss --target pc --arch x86_64 --out "$OUT" --resume --prune-after-step --step system
 ./scripts/uas-build --api 34 --flavor vanilla-foss --target pc --arch x86_64 --out "$OUT" --resume --prune-after-step --step flavor
+./scripts/uas-build --api 34 --flavor vanilla-foss --target pc --arch x86_64 --out "$OUT" --resume --prune-after-step --step images
 ./scripts/uas-build --api 34 --flavor vanilla-foss --target pc --arch x86_64 --out "$OUT" --resume --step manifest
 ./scripts/uas-build --api 34 --flavor vanilla-foss --target pc --arch x86_64 --out "$OUT" --resume --step bundle
 ./scripts/uas-build --api 34 --flavor vanilla-foss --target pc --arch x86_64 --out "$OUT" --resume --step clean-stage

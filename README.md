@@ -11,7 +11,7 @@ Building Android images for Linux containers shouldn't require 200+ GiB of disk 
   - Soong `Android.bp` overlays for modern tiers (API 29, 30, 33, 34, 35, 36, 37).
   - Covers **HAL1** (API 20–25), **Treble HIDL** (API 26–30), and **AIDL** (API 31+).
 - **Minimal, stability-first images:** Keeps the big functions Jimdroid needs—graphics, audio, input, camera, Wi-Fi/Ethernet, Minder/binderfs, `adbd` on port `5505`, WebView, and Settings—and drops unused bloat like SetupWizard, carrier/telephony apps (unless requested), NFC, print spoolers, and sample wallpapers.
-- **One-by-one low-storage workflow:** Run `uas-build` step by step (`preflight`, `sync-minimal`, `hal`, `vendor`, `system`, `flavor`, `manifest`, `bundle`, `clean-stage`) with shallow (`clone-depth=1`) manifests, disk-space checks, `--resume`, and `--prune-after-step`.
+- **One-by-one low-storage workflow:** Run `uas-build` step by step (`preflight`, `sync-minimal`, `hal`, `vendor`, `system`, `flavor`, `images`, `manifest`, `bundle`, `clean-stage`) with shallow (`clone-depth=1`) manifests, disk-space checks, `--resume`, and `--prune-after-step`.
 - **Three clear flavors:**
   - `vanilla-foss` (default) — F-Droid + F-Droid Privileged Extension, 100% FOSS.
   - `microg` — FOSS core plus microG compatibility services.
@@ -53,9 +53,12 @@ To walk through the low-storage step-by-step staging flow, see [docs/One-By-One-
 
 ## Current Status (Honest Snapshot)
 
-Today, UAS provides the complete compatibility matrix (`api-20`..`api-37`), debloat profiles (`profiles/`), HAL metadata and clean-room vendor overlay templates (`hal/`), flavor and form-factor configs (`flavors/`, `targets/`), the one-by-one `scripts/uas-build` helper, and `scripts/uas-check`.
+Today, UAS provides the complete compatibility matrix (`api-20`..`api-37` with VINTF FCM levels verified against `waydroid-atv/android_hardware_interfaces`), debloat profiles (`profiles/`), HAL metadata and clean-room vendor overlay templates (`hal/`, including optional `tv` and `automotive` HAL specs), flavor and form-factor configs (`flavors/`, `targets/`), the one-by-one `scripts/uas-build` helper, and `scripts/uas-check`.
 
-**What it does not do yet:** Running `uas-build` by itself does **not** compile `system.img` or `vendor.img` without a synced AOSP or LineageOS source tree (`--src <dir>`). We keep that clear on purpose instead of pretending a manifest script is a full image compiler.
+**What `images` generates today:** Running `./scripts/uas-build --step images` (or `--step all`) now produces real, `e2fsck`-verified ext4 `system.img` and `vendor.img` files (plus optional `--sparse` images via `img2simg`) with SHA-256 checksums recorded in `jimdroid-image.toml`.
+
+- When you pass `--system-dir <dir>` and `--vendor-dir <dir>` pointing to compiled Android rootfs trees, it packs **full rootfs images** (`IMAGE_KIND=rootfs`).
+- Without compiled trees, it packs **UAS overlay images** (`IMAGE_KIND=uas-overlay`) containing the staged configs (`uas.prop`, `hosthals.xml`, `hostaidls.conf`, `file_contexts`, `pc.xml`, `uas-packages.mk`, flavor and HAL metadata). Overlay images are **not** a full compiled AOSP userspace (`init`, `zygote`, `surfaceflinger`).
 
 ## Versioning & License
 

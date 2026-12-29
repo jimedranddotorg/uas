@@ -35,6 +35,13 @@ All module names below were verified against `android_hardware_waydroid` and `an
 - Supports **Minder** (`/dev/minder`), kernel **`binderfs`**, and legacy `/dev/binder*`.
 - See [Binder & Minder](Binder-and-Minder.md) for details.
 
+## Optional TV & Automotive HALs (`waydroid-atv` Reference)
+
+Grounded in `waydroid-atv/android_hardware_interfaces` and staged only when the matching target is chosen (so `pc` stays lean):
+
+- **TV (`hal/tv/`, `--target tv`):** `android.hardware.tv.hdmi.{cec,connection,earc}`, `android.hardware.tv.input`, `android.hardware.tv.mediaquality`, `android.hardware.tv.tuner` (plus HIDL `tv.cec@1.0..1.1` and `tv.input@1.0`).
+- **Automotive (`hal/automotive/`, `--target automotive`):** `android.hardware.automotive.{audiocontrol,can,evs,ivn,occupant_awareness,remoteaccess,vehicle}` (plus HIDL `vehicle@2.0`).
+
 ## Shared Vendor Overlay (`hal/vendor-overlay/`)
 
 During `uas-build --step vendor`, UAS stages five small, clean-room template files:

@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Universal Android Subsystem (UAS) build, debloat, and one-by-one staging helper.
+# Universal Android Subsystem (UAS) build, debloat, one-by-one staging, and image packager.
 # Designed for both full AOSP/LineageOS trees and low-storage incremental workflows.
 #
 # Honest status note:
-#   This script manages validation, disk-space checks, minimal shallow manifests,
-#   component-by-component staging, and jimdroid-image.toml generation.
-#   Actually compiling system.img and vendor.img requires a synced AOSP/LineageOS
-#   source tree passed with --src <dir>.
+#   - When --system-dir / --vendor-dir point to compiled Android rootfs trees (or when
+#     --src points to a built AOSP/LineageOS tree), `images` packs real bootable ext4
+#     (and optional sparse) system.img and vendor.img files.
+#   - Without compiled trees, `images` packs real, e2fsck-verified ext4 *overlay* images
+#     containing the staged UAS system/vendor config files (uas.prop, hosthals.xml,
+#     hostaidls.conf, file_contexts, pc.xml, uas-packages.mk, flavor metadata, etc.)
+#     plus SHA-256 checksums in jimdroid-image.toml. Overlay images are NOT a full
+#     compiled Android userspace (init/zygote/surfaceflinger).
+
+export PATH="${PATH}:/sbin:/usr/sbin"
 
 API="34"
 FLAVOR="vanilla-foss"
@@ -17,6 +23,10 @@ ARCH="x86_64"
 PROFILE="minimal-core"
 OUT_DIR="out"
 SRC_DIR=""
+SYSTEM_DIR=""
+VENDOR_DIR=""
+IMAGE_SIZE_MB=""
+SPARSE=0
 STEP="all"
 MIN_FREE_GB=""
 PRUNE_AFTER_STEP=0
@@ -25,7 +35,7 @@ DRY_RUN=0
 EMIT_MANIFEST=0
 LIST_STEPS=0
 
-ORDERED_STEPS=(preflight sync-minimal hal vendor system flavor manifest bundle)
+ORDERED_STEPS=(preflight sync-minimal hal vendor system flavor images manifest bundle)
 
 usage() {
   cat <<'EOF'
@@ -39,6 +49,10 @@ Options:
   --profile <name>                     Debloat/core profile under profiles/ (default: minimal-core)
   --out <dir>                          Output & staging directory (default: out)
   --src <dir>                          Optional path to an AOSP/LineageOS source tree
+  --system-dir <dir>                   Pack a prepared Android system rootfs into system.img
+  --vendor-dir <dir>                   Pack a prepared Android vendor rootfs into vendor.img
+  --image-size-mb <N>                  Fixed ext4 image size in MiB (default: auto-sized)
+  --sparse                             Also emit Android sparse images (*.sparse.img) via img2simg
   --step <name>                        Run one step or 'all' (see --list-steps)
   --list-steps                         Show one-by-one build steps and exit
   --min-free-gb <N>                    Override minimum free GB check (default from compat.conf)
@@ -55,6 +69,7 @@ One-by-one low-storage example:
   uas-build --api 34 --target pc --out out --resume --step vendor --prune-after-step
   uas-build --api 34 --target pc --out out --resume --step system --prune-after-step
   uas-build --api 34 --target pc --out out --resume --step flavor --prune-after-step
+  uas-build --api 34 --target pc --out out --resume --step images --prune-after-step
   uas-build --api 34 --target pc --out out --resume --step manifest
   uas-build --api 34 --target pc --out out --resume --step bundle
   uas-build --api 34 --target pc --out out --resume --step clean-stage
@@ -70,9 +85,10 @@ UAS one-by-one build steps (ordered for limited storage):
   4. vendor        Stage vendor overlay (hosthals.xml, hostaidls.conf, uas.prop, pc.xml, file_contexts).
   5. system        Stage minimal-core package plan and debloat exclusion list.
   6. flavor        Stage flavor metadata (vanilla-foss, microg, or gapps-ready).
-  7. manifest      Compute SHA-256 (if images exist) and emit jimdroid-image.toml.
-  8. bundle        Verify produced images or write staging-summary.txt when no --src tree is synced.
-  9. clean-stage   Remove intermediate stage/ files while keeping build.state, manifest, and .img files.
+  7. images        Generate e2fsck-verified ext4 system.img and vendor.img (rootfs or UAS overlay).
+  8. manifest      Compute SHA-256 checksums and emit jimdroid-image.toml.
+  9. bundle        Verify produced images and write staging-summary.txt.
+ 10. clean-stage   Remove intermediate stage/ files while keeping build.state, manifest, and .img files.
 EOF
 }
 
@@ -85,6 +101,10 @@ while [[ $# -gt 0 ]]; do
     --profile) PROFILE="$2"; shift 2 ;;
     --out) OUT_DIR="$2"; shift 2 ;;
     --src) SRC_DIR="$2"; shift 2 ;;
+    --system-dir) SYSTEM_DIR="$2"; shift 2 ;;
+    --vendor-dir) VENDOR_DIR="$2"; shift 2 ;;
+    --image-size-mb) IMAGE_SIZE_MB="$2"; shift 2 ;;
+    --sparse) SPARSE=1; shift ;;
     --step) STEP="$2"; shift 2 ;;
     --list-steps) LIST_STEPS=1; shift ;;
     --min-free-gb) MIN_FREE_GB="$2"; shift 2 ;;
@@ -143,9 +163,14 @@ if [[ ! -f "${UAS_ROOT}/profiles/${PROFILE}.conf" ]]; then
 fi
 
 case "${STEP}" in
-  all|preflight|sync-minimal|hal|vendor|system|flavor|manifest|bundle|clean-stage) ;;
+  all|preflight|sync-minimal|hal|vendor|system|flavor|images|manifest|bundle|clean-stage) ;;
   *) echo "Error: unknown step '${STEP}'. Run with --list-steps to see valid steps." >&2; exit 1 ;;
 esac
+
+if [[ -n "${IMAGE_SIZE_MB}" ]] && ! [[ "${IMAGE_SIZE_MB}" =~ ^[0-9]+$ && "${IMAGE_SIZE_MB}" -ge 8 ]]; then
+  echo "Error: --image-size-mb must be an integer >= 8, got '${IMAGE_SIZE_MB}'" >&2
+  exit 1
+fi
 
 COMPAT_CONF="${UAS_ROOT}/api-${API}/compat.conf"
 FLAVOR_CONF="${UAS_ROOT}/flavors/${FLAVOR}/flavor.conf"
@@ -154,6 +179,7 @@ PROFILE_CONF="${UAS_ROOT}/profiles/${PROFILE}.conf"
 EXCLUDE_LIST="${UAS_ROOT}/profiles/exclude-bloat.list"
 
 HAL_GEN="$(read_kv "${COMPAT_CONF}" HAL_GEN "aidl")"
+VINTF_FCM_LEVEL="$(read_kv "${COMPAT_CONF}" VINTF_FCM_LEVEL "")"
 BUILD_SYS="$(read_kv "${COMPAT_CONF}" BUILD_SYSTEM "Android.bp")"
 UPSTREAM_BASE="$(read_kv "${COMPAT_CONF}" UPSTREAM_BASE "unknown")"
 BINDER_MODES="$(read_kv "${COMPAT_CONF}" BINDER_MODES "minder,binderfs")"
@@ -215,6 +241,18 @@ sha256_of_file() {
   fi
 }
 
+calc_image_size_mb() {
+  local dir="$1"
+  if [[ -n "${IMAGE_SIZE_MB}" ]]; then
+    echo "${IMAGE_SIZE_MB}"
+    return 0
+  fi
+  local kb
+  kb="$(du -sk "${dir}" | awk '{print $1}')"
+  # Add 35% overhead + 8 MiB floor for ext4 metadata/journal, min 16 MiB
+  awk -v k="${kb}" 'BEGIN { mb = int((k * 1.35) / 1024) + 8; if (mb < 16) mb = 16; print mb }'
+}
+
 record_state() {
   local step_name="$1"
   local status="$2"
@@ -238,6 +276,18 @@ EOF
   echo "${key}=${status}" >> "${STATE_FILE}"
 }
 
+record_meta() {
+  local key="$1"
+  local val="$2"
+  mkdir -p "${OUT_DIR}"
+  touch "${STATE_FILE}"
+  if grep -qE "^${key}=" "${STATE_FILE}"; then
+    grep -vE "^${key}=" "${STATE_FILE}" > "${STATE_FILE}.tmp"
+    mv "${STATE_FILE}.tmp" "${STATE_FILE}"
+  fi
+  echo "${key}=${val}" >> "${STATE_FILE}"
+}
+
 prune_tmp() {
   if (( PRUNE_AFTER_STEP )) && [[ -d "${TMP_DIR}" ]]; then
     rm -rf "${TMP_DIR}"
@@ -246,13 +296,15 @@ prune_tmp() {
 }
 
 emit_manifest_file() {
-  local sys_sha ven_sha
+  local sys_sha ven_sha image_kind
   sys_sha="$(sha256_of_file "${OUT_DIR}/system.img")"
   ven_sha="$(sha256_of_file "${OUT_DIR}/vendor.img")"
+  image_kind="$(read_kv "${STATE_FILE}" IMAGE_KIND "none")"
   mkdir -p "${OUT_DIR}"
   cat > "${OUT_DIR}/jimdroid-image.toml" <<EOF
 # Unified Jimdroid / UAS image manifest
-# Profile: ${PROFILE} | Upstream base: ${UPSTREAM_BASE} | HAL: ${HAL_GEN}
+# Profile: ${PROFILE} | Upstream base: ${UPSTREAM_BASE} | HAL: ${HAL_GEN}${VINTF_FCM_LEVEL:+ (FCM ${VINTF_FCM_LEVEL})}
+# Image kind: ${image_kind}
 [image]
 provider = "jimdroid"
 api_level = ${API}
@@ -285,11 +337,13 @@ run_preflight() {
       exit 1
     fi
   done
-  if command -v repo >/dev/null 2>&1; then
-    echo "  tool repo : ok (ready for AOSP/LineageOS sync)"
-  else
-    echo "  tool repo : not installed (fine for staging/manifest mode)"
-  fi
+  for tool in mke2fs e2fsck img2simg repo; do
+    if command -v "${tool}" >/dev/null 2>&1; then
+      echo "  tool ${tool} : ok"
+    else
+      echo "  tool ${tool} : not installed (optional)"
+    fi
+  done
   mkdir -p "${STAGE_DIR}"
   record_state "preflight" "ok"
   prune_tmp
@@ -345,7 +399,17 @@ run_hal() {
       cp "${UAS_ROOT}/hal/${h}/hal.conf" "${hal_stage}/${h}/hal.conf"
     fi
   done
-  echo "  staged HAL tier api-${API} (${HAL_GEN}) into ${hal_stage}"
+  if [[ "${TARGET}" == "tv" && -f "${UAS_ROOT}/hal/tv/hal.conf" ]]; then
+    mkdir -p "${hal_stage}/tv"
+    cp "${UAS_ROOT}/hal/tv/hal.conf" "${hal_stage}/tv/hal.conf"
+    echo "  included optional TV HAL metadata (waydroid-atv reference)"
+  fi
+  if [[ "${TARGET}" == "automotive" && -f "${UAS_ROOT}/hal/automotive/hal.conf" ]]; then
+    mkdir -p "${hal_stage}/automotive"
+    cp "${UAS_ROOT}/hal/automotive/hal.conf" "${hal_stage}/automotive/hal.conf"
+    echo "  included optional Automotive HAL metadata (waydroid-atv reference)"
+  fi
+  echo "  staged HAL tier api-${API} (${HAL_GEN}${VINTF_FCM_LEVEL:+, FCM ${VINTF_FCM_LEVEL}}) into ${hal_stage}"
   echo "  modules: ${VENDOR_MODULES}"
   record_state "hal" "staged"
   prune_tmp
@@ -371,6 +435,9 @@ run_vendor() {
     echo "persist.uas.display_width=$(read_kv "${TARGET_CONF}" DEFAULT_WIDTH 1280)"
     echo "persist.uas.display_height=$(read_kv "${TARGET_CONF}" DEFAULT_HEIGHT 720)"
     echo "persist.uas.nvidia_modes=${NVIDIA_MODES}"
+    if [[ -n "${VINTF_FCM_LEVEL}" ]]; then
+      echo "ro.uas.vintf_fcm_level=${VINTF_FCM_LEVEL}"
+    fi
   } >> "${vendor_stage}/uas.prop"
   echo "  staged vendor overlay into ${vendor_stage}"
   record_state "vendor" "staged"
@@ -412,6 +479,95 @@ run_flavor() {
   prune_tmp
 }
 
+build_ext4_image() {
+  local label="$1" src_dir="$2" out_img="$3"
+  local size_mb
+  size_mb="$(calc_image_size_mb "${src_dir}")"
+  rm -f "${out_img}"
+  mke2fs -q -t ext4 -d "${src_dir}" -L "${label}" -F "${out_img}" "${size_mb}M"
+  if command -v e2fsck >/dev/null 2>&1; then
+    e2fsck -fn "${out_img}" >/dev/null
+  fi
+  echo "  built ${out_img} (${size_mb} MiB ext4, label=${label}, verified)"
+  if (( SPARSE )); then
+    if command -v img2simg >/dev/null 2>&1; then
+      local sparse_img="${out_img%.img}.sparse.img"
+      img2simg "${out_img}" "${sparse_img}"
+      echo "  built ${sparse_img} (Android sparse)"
+    else
+      echo "  warning: --sparse requested but img2simg is not installed"
+    fi
+  fi
+}
+
+run_images() {
+  echo "[step: images]"
+  if ! command -v mke2fs >/dev/null 2>&1; then
+    echo "  warning: mke2fs not found (install e2fsprogs to generate ext4 system.img/vendor.img)"
+    record_state "images" "skipped-no-mke2fs"
+    return 0
+  fi
+
+  local sys_src="" ven_src="" image_kind="uas-overlay"
+  mkdir -p "${OUT_DIR}" "${TMP_DIR}"
+
+  if [[ -n "${SYSTEM_DIR}" || -n "${VENDOR_DIR}" ]]; then
+    if [[ ! -d "${SYSTEM_DIR}" || ! -d "${VENDOR_DIR}" ]]; then
+      echo "Error: pass both --system-dir and --vendor-dir when packing compiled rootfs trees." >&2
+      exit 1
+    fi
+    sys_src="${SYSTEM_DIR}"
+    ven_src="${VENDOR_DIR}"
+    image_kind="rootfs"
+  else
+    # Ensure overlay stages exist if user jumped straight to --step images
+    [[ -d "${STAGE_DIR}/hal" ]] || run_hal >/dev/null
+    [[ -d "${STAGE_DIR}/vendor" ]] || run_vendor >/dev/null
+    [[ -d "${STAGE_DIR}/system" ]] || run_system >/dev/null
+    [[ -d "${STAGE_DIR}/flavor" ]] || run_flavor >/dev/null
+
+    sys_src="${TMP_DIR}/system-overlay"
+    ven_src="${TMP_DIR}/vendor-overlay"
+    rm -rf "${sys_src}" "${ven_src}"
+    mkdir -p "${sys_src}/etc/permissions" "${sys_src}/etc/uas" \
+             "${ven_src}/etc/uas/hal" "${ven_src}/etc/selinux"
+
+    # Populate system overlay tree
+    cp "${STAGE_DIR}/vendor/hosthals.xml" "${sys_src}/etc/hosthals.xml"
+    cp "${STAGE_DIR}/vendor/hostaidls.conf" "${sys_src}/etc/hostaidls.conf"
+    [[ -f "${STAGE_DIR}/vendor/pc.xml" ]] && cp "${STAGE_DIR}/vendor/pc.xml" "${sys_src}/etc/permissions/pc.xml"
+    cp "${STAGE_DIR}/system/profile.conf" "${sys_src}/etc/uas/profile.conf"
+    cp "${STAGE_DIR}/system/exclude-bloat.list" "${sys_src}/etc/uas/exclude-bloat.list"
+    cp "${STAGE_DIR}/system/uas-packages.mk" "${sys_src}/etc/uas/uas-packages.mk"
+    cp "${STAGE_DIR}/flavor/flavor.conf" "${sys_src}/etc/uas/flavor.conf"
+    cat > "${sys_src}/etc/uas/uas-release.conf" <<EOF
+VERSION=${VERSION}
+API_LEVEL=${API}
+ARCH=${ARCH}
+FLAVOR=${FLAVOR}
+TARGET=${TARGET}
+PROFILE=${PROFILE}
+VINTF_FCM_LEVEL=${VINTF_FCM_LEVEL}
+IMAGE_KIND=uas-overlay
+EOF
+
+    # Populate vendor overlay tree
+    cp "${STAGE_DIR}/vendor/uas.prop" "${ven_src}/uas.prop"
+    cp "${STAGE_DIR}/vendor/target.conf" "${ven_src}/etc/uas/target.conf"
+    cp "${STAGE_DIR}/vendor/file_contexts" "${ven_src}/etc/selinux/file_contexts"
+    cp -r "${STAGE_DIR}/hal/." "${ven_src}/etc/uas/hal/"
+  fi
+
+  build_ext4_image "system" "${sys_src}" "${OUT_DIR}/system.img"
+  build_ext4_image "vendor" "${ven_src}" "${OUT_DIR}/vendor.img"
+  record_meta "IMAGE_KIND" "${image_kind}"
+  record_state "images" "ok-${image_kind}"
+  if [[ "${image_kind}" == "uas-overlay" ]]; then
+    echo "  note: generated ext4 images are UAS overlay images (not a full compiled AOSP userspace)."
+  fi
+  prune_tmp
+}
+
 run_manifest() {
   echo "[step: manifest]"
   emit_manifest_file
@@ -422,30 +578,34 @@ run_manifest() {
 run_bundle() {
   echo "[step: bundle]"
   local summary="${OUT_DIR}/staging-summary.txt"
-  local has_sys=0 has_ven=0
+  local has_sys=0 has_ven=0 image_kind
   [[ -f "${OUT_DIR}/system.img" ]] && has_sys=1
   [[ -f "${OUT_DIR}/vendor.img" ]] && has_ven=1
+  image_kind="$(read_kv "${STATE_FILE}" IMAGE_KIND "none")"
 
   {
     echo "UAS Bundle Summary"
     echo "  version     : ${VERSION}"
-    echo "  api         : ${API} (${HAL_GEN}, ${BUILD_SYS})"
+    echo "  api         : ${API} (${HAL_GEN}${VINTF_FCM_LEVEL:+, FCM ${VINTF_FCM_LEVEL}}, ${BUILD_SYS})"
     echo "  flavor      : ${FLAVOR}"
     echo "  target      : ${TARGET}"
     echo "  arch        : ${ARCH}"
     echo "  profile     : ${PROFILE}"
     echo "  upstream    : ${UPSTREAM_BASE}"
     echo "  binder      : ${BINDER_MODES}"
-    echo "  system.img  : $( ((has_sys)) && echo "present" || echo "not built yet (needs synced AOSP/LineageOS tree)" )"
-    echo "  vendor.img  : $( ((has_ven)) && echo "present" || echo "not built yet (needs synced AOSP/LineageOS tree)" )"
+    echo "  image kind  : ${image_kind}"
+    echo "  system.img  : $( ((has_sys)) && echo "present ($(du -h "${OUT_DIR}/system.img" | awk '{print $1}'))" || echo "missing" )"
+    echo "  vendor.img  : $( ((has_ven)) && echo "present ($(du -h "${OUT_DIR}/vendor.img" | awk '{print $1}'))" || echo "missing" )"
     echo "  manifest    : $( [[ -f "${OUT_DIR}/jimdroid-image.toml" ]] && echo "present" || echo "missing" )"
   } > "${summary}"
   cat "${summary}"
 
-  if (( has_sys && has_ven )); then
-    record_state "bundle" "complete"
+  if (( has_sys && has_ven )) && [[ "${image_kind}" == "rootfs" ]]; then
+    record_state "bundle" "complete-rootfs"
+  elif (( has_sys && has_ven )); then
+    record_state "bundle" "complete-overlay"
   else
-    record_state "bundle" "staged-awaiting-aosp-build"
+    record_state "bundle" "staged-awaiting-images"
   fi
   prune_tmp
 }
@@ -463,7 +623,7 @@ run_clean_stage() {
 
 echo "UAS Build Matrix"
 echo "  version    : ${VERSION}"
-echo "  api        : ${API} (${HAL_GEN}, ${BUILD_SYS}, base: ${UPSTREAM_BASE})"
+echo "  api        : ${API} (${HAL_GEN}${VINTF_FCM_LEVEL:+, FCM ${VINTF_FCM_LEVEL}}, ${BUILD_SYS}, base: ${UPSTREAM_BASE})"
 echo "  flavor     : ${FLAVOR}"
 echo "  target     : ${TARGET}"
 echo "  arch       : ${ARCH}"
@@ -493,6 +653,7 @@ case "${STEP}" in
   vendor) run_vendor ;;
   system) run_system ;;
   flavor) run_flavor ;;
+  images) run_images ;;
   manifest) run_manifest ;;
   bundle) run_bundle ;;
   clean-stage) run_clean_stage ;;

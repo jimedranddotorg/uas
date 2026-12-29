@@ -17,16 +17,19 @@ What you can do:
 
 That is completely fine if you are only running `uas-build` for dry runs, manifests, debloat plans, or staging. You only need Google's `repo` tool when you sync a real AOSP or LineageOS source tree.
 
-## "`system.img` / `vendor.img`: not built yet"
+## "`image kind: uas-overlay`" vs "`rootfs`"
 
-That's expected when no `--src <dir>` AOSP/LineageOS tree is attached. UAS never creates fake empty `.img` files pretending to be Android images. Once you compile real images inside your source tree and place them in `out/`, re-run:
+When you run `uas-build --step images` without `--system-dir` and `--vendor-dir`, UAS builds real, `e2fsck`-verified ext4 **overlay** images containing the staged UAS configuration tree (`uas.prop`, `hosthals.xml`, `hostaidls.conf`, `file_contexts`, `pc.xml`, `uas-packages.mk`, HAL and flavor metadata). That gives you inspectable images right away without needing 150+ GiB of AOSP source.
+
+Once you compile real Android rootfs directories inside your AOSP/LineageOS tree, pack them into full bootable images with:
 
 ```bash
+./scripts/uas-build --api 34 --out out --resume --system-dir /path/to/system --vendor-dir /path/to/vendor --step images
 ./scripts/uas-build --api 34 --out out --resume --step manifest
 ./scripts/uas-build --api 34 --out out --resume --step bundle
 ```
 
-UAS will then compute real SHA-256 checksums and mark the bundle complete.
+Add `--sparse` if you also want Android sparse images (`*.sparse.img`) via `img2simg`.
 
 ## `jimdroid-image.toml` Rejected by Jimdroid
 

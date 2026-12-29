@@ -60,12 +60,15 @@ for tg in pc phone tablet tv automotive wear xr; do
 done
 
 # 4. HALs & vendor overlay
-for h in audio binder camera graphics wifi; do
+for h in audio binder camera graphics wifi tv automotive; do
   check_file "${UAS_ROOT}/hal/${h}/hal.conf"
   check_file "${UAS_ROOT}/hal/${h}/README.md"
 done
 for vo in hosthals.xml hostaidls.conf pc.xml file_contexts uas.prop; do
   check_file "${UAS_ROOT}/hal/vendor-overlay/${vo}"
+done
+for api_fcm in 33 34 35 36 37; do
+  check_key "${UAS_ROOT}/api-${api_fcm}/compat.conf" "VINTF_FCM_LEVEL"
 done
 
 # 5. Profiles
@@ -85,7 +88,7 @@ check_key "${TMP_OUT}/m/jimdroid-image.toml" "provider "
 check_key "${TMP_OUT}/m/jimdroid-image.toml" "api_level "
 
 STEP_OUT="${TMP_OUT}/step"
-for s in preflight sync-minimal hal vendor system flavor manifest bundle clean-stage; do
+for s in preflight sync-minimal hal vendor system flavor images manifest bundle clean-stage; do
   if bash "${UAS_ROOT}/scripts/uas-build" --api 34 --flavor vanilla-foss --target pc --arch x86_64 --out "${STEP_OUT}" --resume --prune-after-step --min-free-gb 0 --step "${s}" >/dev/null; then
     pass
   else
@@ -95,6 +98,16 @@ done
 check_file "${STEP_OUT}/build.state"
 check_file "${STEP_OUT}/jimdroid-image.toml"
 check_file "${STEP_OUT}/staging-summary.txt"
+if command -v mke2fs >/dev/null 2>&1 || [[ -x /sbin/mke2fs ]]; then
+  check_file "${STEP_OUT}/system.img"
+  check_file "${STEP_OUT}/vendor.img"
+  if grep -qE '^system_sha256 = "[0-9a-f]{64}"$' "${STEP_OUT}/jimdroid-image.toml" && \
+     grep -qE '^vendor_sha256 = "[0-9a-f]{64}"$' "${STEP_OUT}/jimdroid-image.toml"; then
+    pass
+  else
+    fail "expected non-empty SHA-256 hashes for generated images in jimdroid-image.toml"
+  fi
+fi
 if [[ ! -d "${STEP_OUT}/stage" ]]; then pass; else fail "clean-stage did not remove stage/"; fi
 
 # Verify rolling version stayed consistent across resumed steps

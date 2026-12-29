@@ -4,7 +4,7 @@ This document tracks what is ready in `jimedranddotorg/uas` today and what comes
 
 ## Done Now
 
-- Full API tier directory layout from **API 20 (Android 4.4 KitKat)** to **API 36 (Android 16)** with `Android.mk` (20–27), `Android.bp` (29–36), and structured `compat.conf` metadata.
+- Full API tier directory layout from **API 20 (Android 4.4 KitKat)** to **API 37 (Android 17)** with `Android.mk` (20–27), `Android.bp` (29–37), and structured `compat.conf` metadata.
 - Clean-room `hal/` compatibility metadata grounded in `android_hardware_waydroid`, `android_vendor_waydroid`, and `waydroid-nvidia-0.4.0` references (`audio`, `binder`, `camera`, `graphics`, `wifi`, plus `vendor-overlay/`).
 - Minimal stability-first profile (`profiles/minimal-core.conf`) and bloat removal list (`profiles/exclude-bloat.list`).
 - Expanded flavors (`vanilla-foss`, `microg`, `gapps-ready`) and seven form-factor targets (`pc`, `phone`, `tablet`, `tv`, `automotive`, `wear`, `xr`).

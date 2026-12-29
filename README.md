@@ -2,13 +2,13 @@
 
 Building Android images for Linux containers shouldn't require 200+ GiB of disk space just to run a bunch of phone features you will never use.
 
-**UAS (`jimedranddotorg/uas`)** is the companion image builder and compatibility layer for **Jimdroid**. It covers **Android API 20 (4.4 KitKat)** through **API 36 (16)** across `arm`, `arm64`, `x86`, and `x86_64`, trims out stock bloat that desktop and container users don't need, and gives you a **one-by-one low-storage build mode** so you can stage, build, and clean up one piece at a time.
+**UAS (`jimedranddotorg/uas`)** is the companion image builder and compatibility layer for **Jimdroid**. It covers **Android API 20 (4.4 KitKat)** through **API 37 (17)** across `arm`, `arm64`, `x86`, and `x86_64`, trims out stock bloat that desktop and container users don't need, and gives you a **one-by-one low-storage build mode** so you can stage, build, and clean up one piece at a time.
 
 ## What It Gives You
 
-- **API 20 to API 36+ under one roof:**
+- **API 20 to API 37+ under one roof:**
   - `Android.mk` overlays for legacy tiers (API 20, 25, 27).
-  - Soong `Android.bp` overlays for modern tiers (API 29, 30, 33, 34, 35, 36).
+  - Soong `Android.bp` overlays for modern tiers (API 29, 30, 33, 34, 35, 36, 37).
   - Covers **HAL1** (API 20–25), **Treble HIDL** (API 26–30), and **AIDL** (API 31+).
 - **Minimal, stability-first images:** Keeps the big functions Jimdroid needs—graphics, audio, input, camera, Wi-Fi/Ethernet, Minder/binderfs, `adbd` on port `5505`, WebView, and Settings—and drops unused bloat like SetupWizard, carrier/telephony apps (unless requested), NFC, print spoolers, and sample wallpapers.
 - **One-by-one low-storage workflow:** Run `uas-build` step by step (`preflight`, `sync-minimal`, `hal`, `vendor`, `system`, `flavor`, `manifest`, `bundle`, `clean-stage`) with shallow (`clone-depth=1`) manifests, disk-space checks, `--resume`, and `--prune-after-step`.
@@ -46,14 +46,14 @@ To walk through the low-storage step-by-step staging flow, see [docs/One-By-One-
 - [Documentation Home](docs/Home.md) — full index of guides.
 - [Quickstart](docs/Quickstart.md) — first run, checks, and reading `build.state`.
 - [One-By-One Build Guide](docs/One-By-One-Build.md) — how limited-storage builds work step by step.
-- [Compatibility Matrix](COMPATIBILITY.md) — detailed API 20–36+, HAL, binder, and storage table.
+- [Compatibility Matrix](COMPATIBILITY.md) — detailed API 20–37+, HAL, binder, and storage table.
 - [Project Plan](PLAN.md) — what exists today and what comes next.
 - [Contributing](CONTRIBUTING.md) — how to add API tiers, HAL configs, or targets.
 - [Agent & Quality Rules](AGENTS.md) — Little Meat Proxy (LMP) and zero-slop standards.
 
 ## Current Status (Honest Snapshot)
 
-Today, UAS provides the complete compatibility matrix (`api-20`..`api-36`), debloat profiles (`profiles/`), HAL metadata and clean-room vendor overlay templates (`hal/`), flavor and form-factor configs (`flavors/`, `targets/`), the one-by-one `scripts/uas-build` helper, and `scripts/uas-check`.
+Today, UAS provides the complete compatibility matrix (`api-20`..`api-37`), debloat profiles (`profiles/`), HAL metadata and clean-room vendor overlay templates (`hal/`), flavor and form-factor configs (`flavors/`, `targets/`), the one-by-one `scripts/uas-build` helper, and `scripts/uas-check`.
 
 **What it does not do yet:** Running `uas-build` by itself does **not** compile `system.img` or `vendor.img` without a synced AOSP or LineageOS source tree (`--src <dir>`). We keep that clear on purpose instead of pretending a manifest script is a full image compiler.
 

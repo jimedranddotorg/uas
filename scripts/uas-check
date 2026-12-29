@@ -28,7 +28,7 @@ check_key() {
 }
 
 # 1. API tiers
-for api in 20 25 27 29 30 33 34 35 36; do
+for api in 20 25 27 29 30 33 34 35 36 37; do
   dir="${UAS_ROOT}/api-${api}"
   check_file "${dir}/compat.conf"
   for k in API_LEVEL ANDROID_VERSION HAL_GEN BUILD_SYSTEM BINDER_MODES MIN_FREE_GB_FULL MIN_FREE_GB_STEP ADB_DEFAULT_PORT; do

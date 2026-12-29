@@ -16,7 +16,7 @@ For example:
 api34-261229-7141be
 ```
 
-- `api<N>` — Android API level (`api20` through `api36+`).
+- `api<N>` — Android API level (`api20` through `api37+`).
 - `yymmdd` — UTC build date.
 - `<6commitcode>` — short Git commit hash of the UAS repository (`nogit0` if built outside a Git checkout).
 

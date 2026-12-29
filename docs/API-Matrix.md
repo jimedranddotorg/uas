@@ -1,4 +1,4 @@
-# API Matrix (API 20–36+)
+# API Matrix (API 20–37+)
 
 UAS keeps a clean folder for each Android API generation so legacy FOSS apps and modern Android 14–16 apps can both live under one roof.
 
@@ -7,7 +7,7 @@ UAS keeps a clean folder for each Android API generation so legacy FOSS apps and
 Android changed its build system over time:
 
 - **API 20–27 (Android 4.4 to 8.1):** Uses GNU Make (`Android.mk`).
-- **API 29+ (Android 10 to 16):** Uses Soong (`Android.bp`).
+- **API 29+ (Android 10 to 17):** Uses Soong (`Android.bp`).
 
 Keeping both formats means we don't try to force modern Soong syntax onto KitKat or Nougat, and we don't force legacy Make rules onto Android 14+.
 
@@ -24,11 +24,12 @@ Keeping both formats means we don't try to force modern Soong syntax onto KitKat
 | 34 | 14 | UpsideDownCake | AIDL | 32+64 | `lineage-21.0` | ~42 GiB | ~160 GiB |
 | 35 | 15 | VanillaIceCream | AIDL | 64 | `lineage-22.0` | ~45 GiB | ~175 GiB |
 | 36 | 16 | Baklava | AIDL | 64 | `lineage-23.0-dev` | ~48 GiB | ~185 GiB |
+| 37 | 17 | CinnamonBun | AIDL | 64 | `aosp-android17-dev` | ~50 GiB | ~195 GiB |
 
 ## Which Tier Should I Pick?
 
 - **Best default for Jimdroid:** `api-34` (Android 14) or `api-33` (Android 13, matches Waydroid LineageOS 20 and `waydroid-nvidia`).
 - **Lighter nostalgic / FOSS testing:** `api-25` (Nougat) or `api-20` (KitKat). Note that legacy tiers need extra care around 32-bit binder ioctls and older WebView/TLS roots.
-- **Testing the latest apps:** `api-35` (Android 15) or `api-36` (Android 16), both 64-bit-first.
+- **Testing the latest apps:** `api-35` (Android 15), `api-36` (Android 16), or `api-37` (Android 17), all 64-bit-first.
 
 Every tier's exact machine-readable settings live in `api-<N>/compat.conf`.

@@ -6,8 +6,8 @@ Running Android containers on proprietary NVIDIA GPUs has always been tricky. UA
 |------|------------------|-------|
 | `nvidia-prolapse` | API 33–34 (`lineage-20.0` / `21.0`) | Default native path when driver prerequisites are met. |
 | `glibc-shim` | API 33–34 (NVIDIA branch `>= 550`) | Uses host glibc shim libraries alongside the EGL front end. |
-| `venus` | API 33–36+ | Virtio Vulkan over `virglrenderer` vtest (`vulkan.virtio.so` for both `x86_64` and `x86`). |
-| `software` | All API tiers (API 20–36+) | Automatic SwiftShader fallback for VMs, legacy tiers, or unsupported GPUs. |
+| `venus` | API 33–37+ | Virtio Vulkan over `virglrenderer` vtest (`vulkan.virtio.so` for both `x86_64` and `x86`). |
+| `software` | All API tiers (API 20–37+) | Automatic SwiftShader fallback for VMs, legacy tiers, or unsupported GPUs. |
 
 ## Important Details for Builders
 

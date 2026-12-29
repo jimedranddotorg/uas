@@ -1,0 +1,10 @@
+// UAS API 37 (Android 17, Cinnamon Bun) Soong/AIDL overlay
+//   - Upstream reference : aosp-android17-dev (forward-looking target)
+//   - HAL generation     : AIDL
+//   - Binder modes       : minder, binderfs
+//   - NVIDIA modes       : venus, software (pending upstream validation)
+//   - Default flavor     : vanilla-foss (F-Droid + F-Droid Privileged Extension)
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}

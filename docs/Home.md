@@ -2,7 +2,7 @@
 
 Welcome to the **Universal Android Subsystem (`jimedranddotorg/uas`)** docs.
 
-UAS is the companion image builder and compatibility layer for **Jimdroid**. It helps you prepare clean, minimal Android images from **API 20 (Android 4.4 KitKat)** through **API 36 (Android 16)** without dragging along hundreds of gigabytes of phone bloat you don't need.
+UAS is the companion image builder and compatibility layer for **Jimdroid**. It helps you prepare clean, minimal Android images from **API 20 (Android 4.4 KitKat)** through **API 37 (Android 17)** without dragging along hundreds of gigabytes of phone bloat you don't need.
 
 UAS uses a dual-friendly **Apache-2.0 / GPL-2.0-or-later** license and rolling release versioning (`api<N>-yymmdd-<6commitcode>`).
 
@@ -14,7 +14,7 @@ UAS uses a dual-friendly **Apache-2.0 / GPL-2.0-or-later** license and rolling r
 
 ## Compatibility & Profiles
 
-- [API Matrix (20–36+)](API-Matrix.md) — every supported Android version, HAL generation, build system, and storage estimate.
+- [API Matrix (20–37+)](API-Matrix.md) — every supported Android version, HAL generation, build system, and storage estimate.
 - [HAL Compatibility](HAL-Compatibility.md) — graphics, audio, camera, Wi-Fi, and vendor overlay modules.
 - [Flavors & Debloat](Flavors-and-Debloat.md) — `vanilla-foss`, `microg`, `gapps-ready`, and the `minimal-core` trim list.
 - [Form Factors](Form-Factors.md) — `pc`, `phone`, `tablet`, `tv`, `automotive`, `wear`, and `xr` presets.

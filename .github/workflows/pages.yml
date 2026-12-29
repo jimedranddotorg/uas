@@ -41,7 +41,7 @@ jobs:
           cp AGENTS.md _pages_src/AGENTS.md
           cat > _pages_src/_config.yml <<'EOF'
           title: Universal Android Subsystem (UAS)
-          description: Minimal, low-storage Android image builder (API 20..36+) for Jimdroid
+          description: Minimal, low-storage Android image builder (API 20..37+) for Jimdroid
           markdown: kramdown
           theme: jekyll-theme-primer
           plugins:

@@ -32,7 +32,7 @@ usage() {
 Usage: uas-build [options]
 
 Options:
-  --api <20|25|27|29|30|33|34|35|36>   Android API level (default: 34)
+  --api <20|25|27|29|30|33|34|35|36|37> Android API level (default: 34)
   --flavor <vanilla-foss|microg|gapps-ready>
   --target <pc|phone|tablet|tv|automotive|wear|xr>
   --arch <arm|arm64|x86|x86_64>

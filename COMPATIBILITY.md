@@ -13,6 +13,7 @@ This table summarizes every Android API tier supported by **UAS** for **Jimdroid
 | 34 | 14 | UpsideDownCake | `lineage-21.0` | AIDL | `Android.bp` | 32+64 | `minder`, `binderfs`, `legacy` | `nvidia-prolapse`, `glibc-shim`, `venus`, `software` | ~160 GiB | ~42 GiB |
 | 35 | 15 | VanillaIceCream | `lineage-22.0` | AIDL | `Android.bp` | 64 | `minder`, `binderfs`, `legacy` | `venus`, `software` | ~175 GiB | ~45 GiB |
 | 36 | 16 | Baklava | `lineage-23.0-dev` | AIDL | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~185 GiB | ~48 GiB |
+| 37 | 17 | CinnamonBun | `aosp-android17-dev` | AIDL | `Android.bp` | 64 | `minder`, `binderfs` | `venus`, `software` | ~195 GiB | ~50 GiB |
 
 ## Reference Hardware Modules
 

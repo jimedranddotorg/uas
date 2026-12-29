@@ -14,6 +14,6 @@ Jimdroid probes transports automatically when `binder_mode = "auto"` in `jimdroi
 
 - **API 20–25 (HAL1):** Uses `minder` or `legacy`. Watch out for 32-bit vs 64-bit binder ioctl sizing when running 32-bit KitKat userland on a 64-bit host kernel.
 - **API 27–35 (HIDL & AIDL):** Supports `minder`, `binderfs`, and `legacy`. Both `hosthals.xml` (HIDL) and `hostaidls.conf` (AIDL) are staged by `uas-build --step vendor`.
-- **API 36 (AIDL):** Focuses on `minder` and `binderfs`.
+- **API 36–37 (AIDL):** Focuses on `minder` and `binderfs`.
 
 To lock a manifest to one mode instead of auto-probing, edit `binder_mode` in `jimdroid-image.toml` to `"minder"`, `"binderfs"`, or `"legacy"`.
